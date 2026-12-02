@@ -539,6 +539,7 @@ dependencies = [
 [[package]]
 name = "tinysdk"
 version = "0.1.0"
+source = "git+https://github.com/tinystream-dev/tinystream?branch=feat%2Fextensions#12f3fc6349ef60f05478b6211fea4185cae90191"
 dependencies = [
  "anyhow",
  "serde",
@@ -571,6 +572,7 @@ dependencies = [
 [[package]]
 name = "tinysdk-macros"
 version = "0.1.0"
+source = "git+https://github.com/tinystream-dev/tinystream?branch=feat%2Fextensions#12f3fc6349ef60f05478b6211fea4185cae90191"
 dependencies = [
  "proc-macro2",
  "quote",
