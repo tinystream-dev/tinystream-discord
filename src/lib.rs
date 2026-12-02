@@ -3,7 +3,7 @@
 //! tinystream's official Discord bot: requests, invites and announcements, from a bot each admin
 //! makes for their own server.
 
-use tinystream::prelude::*;
+use tinysdk::prelude::*;
 
 #[derive(Settings)]
 struct Config {

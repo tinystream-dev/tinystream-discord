@@ -1,18 +1,29 @@
+[workspace]
+members = [".", "tinysdk-discord"]
+resolver = "3"
+
+[workspace.package]
+edition = "2024"
+repository = "https://github.com/tinystream-dev/tinystream-discord"
+
+[workspace.dependencies]
+tinysdk = { git = "https://github.com/tinystream-dev/tinystream", branch = "feat/extensions" }
+twilight-model = "0.18"
+
 [package]
 name = "tinystream-discord"
 description = "Requests, invites and announcements for tinystream, from your own Discord bot"
 version = "0.1.0"
-edition = "2024"
+edition.workspace = true
 license = "AGPL-3.0-or-later"
-repository = "https://github.com/tinystream-dev/tinystream-discord"
+repository.workspace = true
 publish = false
 
 [lib]
 crate-type = ["cdylib"]
 
 [dependencies]
-# The SDK and the server are both called `tinystream` in that repo; the version picks the SDK.
-tinystream = { git = "https://github.com/tinystream-dev/tinystream", branch = "feat/extensions", version = "0.1" }
+tinysdk.workspace = true
 
 [package.metadata.tinystream]
 id = "dev.tinystream.discord"
