@@ -54,8 +54,12 @@ cargo install --locked --git https://github.com/tinystream-dev/tinystream cargo-
 cargo tinystream build
 ```
 
-`cargo tinystream dev` installs it on a tinystream server and installs it again whenever its files change, and `cargo test` runs the tests against a fake tinystream, no Discord needed.
+`cargo tinystream dev` installs it on a tinystream server and installs it again whenever its files change, and `cargo test` runs the tests against a fake tinystream and a fake Discord.
+
+## Make your own bot
+
+The bot is built on [`tinysdk-discord`](tinysdk-discord), a bot framework for tinystream extensions in this repository: a gateway that stays connected, slash commands made from functions, menus, buttons and a fake Discord for tests. Any extension can use it to be a Discord bot of its own.
 
 ## License
 
-Released under the [AGPL-3.0-or-later](./LICENSE) open-source license, like tinystream itself. The SDK it's built with is under the MPL-2.0.
+Released under the [AGPL-3.0-or-later](./LICENSE) open-source license, like tinystream itself. `tinysdk-discord` and the tinystream SDK are under the [MPL-2.0](tinysdk-discord/LICENSE), so bots built on them can use any license.
