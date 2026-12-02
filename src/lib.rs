@@ -183,3 +183,6 @@ impl UserSettings for Discord {
         }
     }
 }
+
+#[cfg(test)]
+mod tests;
