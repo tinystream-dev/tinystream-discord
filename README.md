@@ -41,7 +41,7 @@ Everything except `/link` needs a linked account, since the bot acts as you.
 You'll need a tinystream server with extensions, and to be an admin on it.
 
 1. **Make a bot.** In the [Discord Developer Portal](https://discord.com/developers/applications), make a new application. On its **Bot** page, reset the token and copy it; the bot doesn't need any privileged intents. On its **Installation** page, turn on both **Guild Install** (scopes `bot` and `applications.commands`, permissions **View Channels**, **Send Messages** and **Embed Links**) and **User Install**, then open the install link and add the bot to your Discord server.
-2. **Install the extension.** In tinystream, go to **Settings → Extensions → Installed → Install**, and paste the link to the `.wasm` from the [latest release](https://github.com/tinystream-dev/tinystream-discord/releases/latest). tinystream shows who signed it and everything it asks for before anything is installed.
+2. **Install the extension.** In tinystream, go to **Settings → Extensions → Installed → Install**, and paste the link to the `.wasm` from the [latest release](https://github.com/tinystream-dev/tinystream-discord/releases/latest). tinystream shows who signed it and everything it asks for before anything is installed: releases are signed with the key `v22eTgqaK3jWffGoGLuyo3Q+UlkVbZKOlRs29tQi6CQ=`, and updates signed with any other need your OK.
 3. **Set it up.** Open **Discord** under **Extensions**, paste the bot's token, and pick your Discord server, a channel for each library you want announced, and a channel for approvals. Libraries without a channel stay quiet.
 4. **Link up.** Everyone runs `/link` once.
 
