@@ -1,0 +1,5 @@
+[toolchain]
+# The same nightly as tinystream, so the SDK and rustfmt.toml behave the same; bump it on purpose.
+channel = "nightly-2026-10-15"
+components = ["rustfmt", "clippy"]
+targets = ["wasm32-wasip2"]

@@ -1,0 +1,31 @@
+[package]
+name = "tinystream-discord"
+description = "Requests, invites and announcements for tinystream, from your own Discord bot"
+version = "0.1.0"
+edition = "2024"
+license = "AGPL-3.0-or-later"
+repository = "https://github.com/tinystream-dev/tinystream-discord"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+# The SDK and the server are both called `tinystream` in that repo; the version picks the SDK.
+tinystream = { git = "https://github.com/tinystream-dev/tinystream", branch = "feat/extensions", version = "0.1" }
+
+[package.metadata.tinystream]
+id = "dev.tinystream.discord"
+name = "Discord"
+http = ["discord.com"]
+websocket = ["gateway.discord.gg", "*.discord.gg"]
+store = true
+library = true
+users = ["request", "invite"]
+accounts = true
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+strip = true
