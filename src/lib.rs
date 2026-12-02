@@ -16,6 +16,7 @@ use tinysdk::websocket::{Message as WsMessage, Socket};
 // Rather than the one in tinysdk's prelude, for errors.
 use tinysdk_discord::Context;
 use tinysdk_discord::prelude::*;
+use tinysdk_discord::rest::DiscordError;
 
 #[derive(Settings)]
 struct Config {
@@ -113,5 +114,72 @@ impl Events for Discord {
 
     async fn request_declined(&self, request: Request) -> Result<()> {
         approvals::decided(self, request, false).await
+    }
+}
+
+#[export]
+impl Notifier for Discord {
+    type Recipient = ();
+
+    async fn send(&self, _: (), notification: Notification) -> Result<()> {
+        let Some(identity) = accounts::identity_of(notification.user).await? else {
+            info!("didn't send a notification to {}, who hasn't linked a Discord account", notification.user.id());
+            return Ok(());
+        };
+
+        let mut embed = Embed::new().title(&notification.title);
+        if let Some(body) = &notification.body {
+            embed = embed.description(body);
+        }
+        if let Some(image) = notification.image.as_ref().filter(|i| i.starts_with("http")) {
+            embed = embed.thumbnail(image);
+        }
+        if let Some(link) = notification.link.as_ref().filter(|l| l.starts_with("http")) {
+            embed = embed.url(link);
+        }
+
+        match self.bot.rest().send_direct(&identity.id, &embed.into()).await {
+            Ok(_) => Ok(()),
+            // They don't share a server with the bot, or don't take messages from it: trying
+            // again won't change that.
+            Err(e) if e.downcast_ref::<DiscordError>().is_some_and(|d| d.code == Some(50007)) => {
+                warn!("Discord won't let the bot message {}: {e}", identity.name);
+                Ok(())
+            },
+            Err(e) => Err(e),
+        }
+    }
+}
+
+#[derive(Action)]
+enum Act {
+    Unlink,
+}
+
+#[export]
+impl UserSettings for Discord {
+    type Action = Act;
+
+    async fn view(&self, user: User) -> Result<View<Act>> {
+        let section = view::section("Discord");
+        let section = match accounts::identity_of(user).await? {
+            Some(identity) => section.child(
+                view::row("Linked to").detail(identity.name).child(view::button("Unlink", Act::Unlink).danger()),
+            ),
+            None => section.description("Request shows and make invites from Discord.").child(view::text(
+                "Use /link in Discord, in the server with the bot or in a DM with it, then open the link it gives you \
+                 while you're signed in here.",
+            )),
+        };
+        Ok(section.into())
+    }
+
+    async fn act(&self, user: User, action: Act, _: Values) -> Result<Reply<Act>> {
+        match action {
+            Act::Unlink => {
+                accounts::unlink(user).await?;
+                Ok(Reply::refresh())
+            },
+        }
     }
 }
