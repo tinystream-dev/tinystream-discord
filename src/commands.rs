@@ -20,6 +20,8 @@ const MOST_SUGGESTED: usize = 500;
 /// How long suggestions wait for the providers: Discord takes them for three seconds after
 /// someone typed, and answering takes some of that.
 const SUGGESTING: Duration = Duration::from_secs(2);
+/// How long suggestions wait for someone to type more first.
+const SETTLING: Duration = Duration::from_millis(300);
 
 /// Links your Discord account to your tinystream account.
 #[command]
@@ -106,7 +108,19 @@ async fn titles(ctx: &Autocomplete<Discord>, typed: &str) -> Result<Vec<Choice>>
     let found = match cached {
         Some(found) => found,
         None => {
-            let (found, complete) = search(typed, Some(SUGGESTING)).await?;
+            // Discord asks again with each letter typed: only what's typed last is looked up.
+            let asked = {
+                let mut typing = ctx.data().typing.borrow_mut();
+                let count = typing.entry(ctx.author_id()).or_default();
+                *count += 1;
+                *count
+            };
+            timers::sleep(SETTLING).await;
+            if ctx.data().typing.borrow().get(&ctx.author_id()) != Some(&asked) {
+                return Ok(Vec::new());
+            }
+
+            let (found, complete) = search(typed, Some(SUGGESTING - SETTLING)).await?;
             // Typing and deleting asks again for what was just shown.
             if complete {
                 let mut searched = ctx.data().searched.borrow_mut();

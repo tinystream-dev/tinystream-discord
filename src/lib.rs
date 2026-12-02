@@ -56,6 +56,8 @@ struct Discord {
     suggested: RefCell<HashMap<String, Title>>,
     /// What searches for suggestions found, by what was typed.
     searched: RefCell<HashMap<String, Vec<Title>>>,
+    /// How many times each Discord account asked for suggestions, to look up only the last.
+    typing: RefCell<HashMap<String, u64>>,
 }
 
 #[export]
@@ -70,7 +72,8 @@ impl Extension for Discord {
             commands::invite(),
         ]);
         bot.start();
-        Ok(Self { config, bot, suggested: RefCell::default(), searched: RefCell::default() })
+        let (suggested, searched, typing) = Default::default();
+        Ok(Self { config, bot, suggested, searched, typing })
     }
 }
 

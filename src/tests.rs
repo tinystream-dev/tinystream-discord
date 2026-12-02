@@ -156,6 +156,23 @@ async fn requests_for_linked_people() -> Result<()> {
 }
 
 #[tinysdk::test]
+async fn looks_up_only_what_was_typed_last() -> Result<()> {
+    let host = TestHost::<Discord>::new();
+    let discord = running(&host).await?;
+    host.add_title("Anime", frieren());
+
+    let answers = discord.typing(&Person::new("1", "ada"), "request", "title", &["fr", "fri", "frie"]).await?;
+    let frieren = vec![("anilist:154587".to_string(), "Frieren (2023)".to_string())];
+    assert_eq!(answers, [vec![], vec![], frieren.clone()]);
+
+    // What was looked up already comes back at once, for anyone.
+    let (ada, bea) = (Person::new("1", "ada"), Person::new("2", "bea"));
+    assert_eq!(discord.autocomplete(&ada, "request", "title", "fri").await?, frieren);
+    assert_eq!(discord.autocomplete(&bea, "request", "title", "frier").await?, frieren);
+    Ok(())
+}
+
+#[tinysdk::test]
 async fn asks_which_library_when_several_fit() -> Result<()> {
     let host = TestHost::<Discord>::new();
     let discord = running(&host).await?;
