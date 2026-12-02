@@ -3,3 +3,6 @@
 //! Discord bots as tinystream extensions.
 
 pub mod gateway;
+mod message;
+
+pub use crate::message::{Button, ButtonStyle, Embed, Message};
