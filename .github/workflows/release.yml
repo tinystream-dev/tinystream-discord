@@ -1,0 +1,104 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build:
+    name: Build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/rust
+        with:
+          targets: wasm32-wasip2
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-about
+      - uses: Swatinem/rust-cache@v2
+
+      # Signing uses the cargo-tinystream from the same tinystream commit as the SDK in Cargo.lock.
+      - name: Install cargo-tinystream
+        run: |
+          rev="$(sed -n 's|^source = "git+https://github.com/tinystream-dev/tinystream?.*#\([0-9a-f]*\)"$|\1|p' Cargo.lock | head -n 1)"
+          cargo install --locked --git https://github.com/tinystream-dev/tinystream --rev "$rev" cargo-tinystream
+
+      - name: Build
+        run: cargo build --locked --release --target wasm32-wasip2
+
+      - name: Package
+        id: package
+        run: |
+          version="$(cargo metadata --locked --no-deps --format-version 1 | jq -r '.packages[0].version')"
+          if [ "${GITHUB_REF_TYPE}" = tag ] && [ "v$version" != "$GITHUB_REF_NAME" ]; then
+            echo "Cargo.toml is $version, but the tag is $GITHUB_REF_NAME" >&2
+            exit 1
+          fi
+          name="tinystream-discord-${version}.wasm"
+          mkdir -p dist
+          cp target/wasm32-wasip2/release/tinystream_discord.wasm "dist/$name"
+          cargo about generate --locked --fail -c licenses/about.toml licenses/about.hbs > dist/THIRD_PARTY_LICENSES
+          echo "wasm=dist/$name" >> "$GITHUB_OUTPUT"
+
+      # tinystream pins the key on first install, so every release has to be signed with the same one.
+      - name: Sign
+        env:
+          SIGNING_KEY: ${{ secrets.TINYSTREAM_SIGNING_KEY }}
+          WASM: ${{ steps.package.outputs.wasm }}
+        run: |
+          if [ -z "$SIGNING_KEY" ]; then
+            if [ "${GITHUB_REF_TYPE}" = tag ]; then
+              echo "TINYSTREAM_SIGNING_KEY isn't set, and releases have to be signed" >&2
+              exit 1
+            fi
+            echo "::warning::TINYSTREAM_SIGNING_KEY isn't set, so this build isn't signed"
+            exit 0
+          fi
+          key="$RUNNER_TEMP/signing.key"
+          echo "$SIGNING_KEY" | base64 -d > "$key"
+          cargo tinystream sign "$WASM" --key "$key"
+          rm "$key"
+
+      - name: Checksum
+        env:
+          WASM: ${{ steps.package.outputs.wasm }}
+        run: cd dist && sha256sum "$(basename "$WASM")" > "$(basename "$WASM").sha256"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tinystream-discord
+          path: dist/*
+
+  release:
+    name: Publish
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/releases
+      - uses: actions/download-artifact@v4
+        with:
+          name: tinystream-discord
+          path: dist
+      # A tag's notes are .github/releases/<tag>.md when there is one, GitHub's list of PRs otherwise.
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*
+          body_path: ${{ hashFiles(format('.github/releases/{0}.md', github.ref_name)) != '' && format('.github/releases/{0}.md', github.ref_name) || '' }}
+          generate_release_notes: ${{ hashFiles(format('.github/releases/{0}.md', github.ref_name)) == '' }}
