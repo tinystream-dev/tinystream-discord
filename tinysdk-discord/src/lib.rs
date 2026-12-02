@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 
-//! Discord bots as tinystream extensions.
+#![doc = include_str!("../README.md")]
 
 mod bot;
 mod command;
