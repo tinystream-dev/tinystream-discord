@@ -1,0 +1,52 @@
+name: CI
+
+on:
+  push:
+    paths-ignore:
+      - '**.md'
+    branches: [main]
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths-ignore:
+      - '**.md'
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  # Nothing debugs CI's builds; without debug info they link faster and cache smaller.
+  CARGO_PROFILE_DEV_DEBUG: "0"
+
+jobs:
+  fmt:
+    name: Format
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/rust
+        with:
+          components: rustfmt
+      - run: cargo fmt --check
+
+  test:
+    name: Build and test
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/rust
+        with:
+          targets: wasm32-wasip2
+          components: clippy
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-about
+      - uses: Swatinem/rust-cache@v2
+      # Tests run natively, against the SDK's TestHost; the extension itself is built for WASI.
+      - run: cargo test --locked
+      - run: cargo clippy --locked --target wasm32-wasip2 -- -D warnings
+      - run: cargo build --locked --release --target wasm32-wasip2
+      # So a dependency under a license the release can't ship fails here rather than at the tag.
+      - run: cargo about generate --locked --fail -c licenses/about.toml licenses/about.hbs > /dev/null
