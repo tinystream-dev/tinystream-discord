@@ -29,7 +29,7 @@ jobs:
       - uses: ./.github/actions/rust
         with:
           components: rustfmt
-      - run: cargo fmt --check
+      - run: cargo fmt --all --check
 
   test:
     name: Build and test
@@ -44,9 +44,10 @@ jobs:
         with:
           tool: cargo-about
       - uses: Swatinem/rust-cache@v2
-      # Tests run natively, against the SDK's TestHost; the extension itself is built for WASI.
-      - run: cargo test --locked
-      - run: cargo clippy --locked --target wasm32-wasip2 -- -D warnings
-      - run: cargo build --locked --release --target wasm32-wasip2
+      # Tests run natively, against tinysdk's TestHost; the extension itself is built for WASI.
+      - run: cargo test --locked --workspace
+      - run: cargo clippy --locked --workspace --tests -- -D warnings
+      - run: cargo clippy --locked --workspace --target wasm32-wasip2 -- -D warnings
+      - run: cargo build --locked --release --target wasm32-wasip2 -p tinystream-discord
       # So a dependency under a license the release can't ship fails here rather than at the tag.
       - run: cargo about generate --locked --fail -c licenses/about.toml licenses/about.hbs > /dev/null

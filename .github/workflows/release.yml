@@ -28,19 +28,19 @@ jobs:
           tool: cargo-about
       - uses: Swatinem/rust-cache@v2
 
-      # Signing uses the cargo-tinystream from the same tinystream commit as the SDK in Cargo.lock.
+      # Signing uses the cargo-tinystream from the same tinystream commit as tinysdk in Cargo.lock.
       - name: Install cargo-tinystream
         run: |
           rev="$(sed -n 's|^source = "git+https://github.com/tinystream-dev/tinystream?.*#\([0-9a-f]*\)"$|\1|p' Cargo.lock | head -n 1)"
           cargo install --locked --git https://github.com/tinystream-dev/tinystream --rev "$rev" cargo-tinystream
 
       - name: Build
-        run: cargo build --locked --release --target wasm32-wasip2
+        run: cargo build --locked --release --target wasm32-wasip2 -p tinystream-discord
 
       - name: Package
         id: package
         run: |
-          version="$(cargo metadata --locked --no-deps --format-version 1 | jq -r '.packages[0].version')"
+          version="$(cargo metadata --locked --no-deps --format-version 1 | jq -r '.packages[] | select(.name == "tinystream-discord") | .version')"
           if [ "${GITHUB_REF_TYPE}" = tag ] && [ "v$version" != "$GITHUB_REF_NAME" ]; then
             echo "Cargo.toml is $version, but the tag is $GITHUB_REF_NAME" >&2
             exit 1
