@@ -8,6 +8,8 @@ mod context;
 pub mod gateway;
 mod message;
 pub mod rest;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod testing;
 
 pub use tinysdk_discord_macros::command;
 pub use twilight_model as model;
