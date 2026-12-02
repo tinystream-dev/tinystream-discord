@@ -228,7 +228,8 @@ impl<'a, T: crate::Handler + tinysdk::Sockets> FakeDiscord<'a, T> {
     }
 
     /// `person` types `typed` into `/name`'s option `option`, and gets the suggestions, as values
-    /// and names.
+    /// and names. It fails when they don't come within three seconds, as Discord stops waiting
+    /// then.
     pub async fn autocomplete(
         &self,
         person: &Person,
@@ -236,11 +237,41 @@ impl<'a, T: crate::Handler + tinysdk::Sockets> FakeDiscord<'a, T> {
         option: &str,
         typed: &str,
     ) -> Result<Vec<(String, String)>> {
-        let options = [json!({ "name": option, "type": 3, "value": typed, "focused": true })];
-        let data = json!({ "id": "1", "name": name, "type": 1, "options": options });
-        self.dispatch("INTERACTION_CREATE", self.interaction(person, 4, data)).await?;
-        let answer = self.replies().into_iter().rev().find(|r| r.kind() == Some(8));
-        Ok(answer.map(|a| a.suggestions()).unwrap_or_default())
+        Ok(self.typing(person, name, option, &[typed]).await?.pop().unwrap_or_default())
+    }
+
+    /// `person` types into `/name`'s option `option` faster than the bot answers, which Discord
+    /// asks for suggestions for each time, and gets each time's suggestions. They fail when any
+    /// don't come within three seconds.
+    pub async fn typing(
+        &self,
+        person: &Person,
+        name: &str,
+        option: &str,
+        typed: &[&str],
+    ) -> Result<Vec<Vec<(String, String)>>> {
+        let mut asked = Vec::new();
+        for typed in typed {
+            let options = [json!({ "name": option, "type": 3, "value": typed, "focused": true })];
+            let data = json!({ "id": "1", "name": name, "type": 1, "options": options });
+            asked.push(format!("/interactions/{}/", self.sequence.get() + 1));
+            self.dispatch("INTERACTION_CREATE", self.interaction(person, 4, data)).await?;
+        }
+
+        let started = self.host.now();
+        loop {
+            let answers: Vec<Option<Sent>> = asked
+                .iter()
+                .map(|path| self.replies().into_iter().find(|r| r.kind() == Some(8) && r.path.starts_with(path)))
+                .collect();
+            if answers.iter().all(Option::is_some) {
+                return Ok(answers.into_iter().flatten().map(|a| a.suggestions()).collect());
+            }
+            if self.host.now().duration_since(started).unwrap_or_default() >= Duration::from_secs(3) {
+                tinysdk::bail!("the bot didn't suggest anything within three seconds");
+            }
+            self.host.advance(Duration::from_millis(50)).await;
+        }
     }
 
     /// `person` presses the button with this ID.
