@@ -3,6 +3,8 @@
 //! tinystream's official Discord bot: requests, invites and announcements, from a bot each admin
 //! makes for their own server.
 
+mod announce;
+mod approvals;
 mod commands;
 
 use std::cell::RefCell;
@@ -11,6 +13,8 @@ use std::collections::HashMap;
 use tinysdk::metadata::Title;
 use tinysdk::prelude::*;
 use tinysdk::websocket::{Message as WsMessage, Socket};
+// Rather than the one in tinysdk's prelude, for errors.
+use tinysdk_discord::Context;
 use tinysdk_discord::prelude::*;
 
 #[derive(Settings)]
@@ -85,4 +89,29 @@ impl Timers for Discord {
     }
 }
 
-impl Handler for Discord {}
+impl Handler for Discord {
+    async fn button(&self, ctx: &Context<Self>, id: &str) -> Result<()> {
+        approvals::pressed(self, ctx, id).await
+    }
+}
+
+#[export]
+impl Events for Discord {
+    /// A season comes in as one message, once nothing more came for five minutes.
+    #[batch(by = show, quiet = "5m", at_most = "30m")]
+    async fn imported(&self, imports: Vec<Imported>) -> Result<()> {
+        announce::imported(self, imports).await
+    }
+
+    async fn request_created(&self, request: Request) -> Result<()> {
+        approvals::created(self, request).await
+    }
+
+    async fn request_approved(&self, request: Request) -> Result<()> {
+        approvals::decided(self, request, true).await
+    }
+
+    async fn request_declined(&self, request: Request) -> Result<()> {
+        approvals::decided(self, request, false).await
+    }
+}
