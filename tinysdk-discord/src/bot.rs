@@ -247,16 +247,26 @@ impl<T: Handler> Bot<T> {
                     return;
                 };
                 let (id, token, name) = (interaction.id.to_string(), interaction.token.clone(), command.name.clone());
+                let asked = created(interaction.id.get());
+                let got = millis();
                 let ac = Autocomplete::new(data, interaction);
                 spawn(async move {
                     let choices = complete(ac).await.unwrap_or_else(|e| {
                         warn!("suggestions for /{name} failed: {e:#}");
                         Vec::new()
                     });
+                    let found = millis();
                     let choices: Vec<Value> = choices.iter().take(25).map(|c| c.to_json()).collect();
                     let body = json!({ "type": 8, "data": { "choices": choices } });
                     if let Err(e) = shared.rest.post(&format!("/interactions/{id}/{token}/callback"), &body).await {
-                        warn!("couldn't send suggestions: {e:#}");
+                        // Discord waits three seconds for them; this says where they went.
+                        warn!(
+                            "couldn't send suggestions for /{name}: {e:#} (they reached the bot {}ms after they were \
+                             asked for, took {}ms to find, and {}ms to send)",
+                            got.saturating_sub(asked),
+                            found - got,
+                            millis() - found,
+                        );
                     }
                 });
             },
@@ -294,6 +304,15 @@ impl<T: Handler> Bot<T> {
             _ => {},
         }
     }
+}
+
+/// The Unix time in milliseconds when something with this Discord ID was made.
+fn created(id: u64) -> u64 {
+    (id >> 22) + 1_420_070_400_000
+}
+
+fn millis() -> u64 {
+    timers::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0)
 }
 
 async fn connect(shared: &Rc<Shared>) {
