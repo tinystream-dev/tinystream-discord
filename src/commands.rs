@@ -2,17 +2,24 @@
 
 //! The slash commands: `/link`, `/unlink`, `/request` and `/invite`.
 
+use std::pin::Pin;
+use std::task::Poll;
+use std::time::Duration;
+
 use tinysdk::accounts::{self, Identity};
 use tinysdk::library::{self, LibraryKind, Provider};
 use tinysdk::metadata::{self, Title};
 use tinysdk::users::{NewInvite, NewRequest, RequestState};
-use tinysdk::{Result, view};
+use tinysdk::{Result, timers, view};
 use tinysdk_discord::prelude::*;
 
 use crate::Discord;
 
-/// Suggestions kept for `/request` before the oldest are forgotten.
+/// Suggestions and searches kept for `/request` before they're forgotten.
 const MOST_SUGGESTED: usize = 500;
+/// How long suggestions wait for the providers: Discord takes them for three seconds after
+/// someone typed, and answering takes some of that.
+const SUGGESTING: Duration = Duration::from_secs(2);
 
 /// Links your Discord account to your tinystream account.
 #[command]
@@ -54,7 +61,7 @@ pub async fn request(
         // Suggestions are forgotten when the extension restarts.
         None if title.contains(':') => return ctx.reply_private("Pick the title from the suggestions again.").await,
         // What was typed, without picking a suggestion.
-        None => match search(&title).await?.into_iter().next() {
+        None => match search(&title, None).await?.0.into_iter().next() {
             Some(found) => found,
             None => return ctx.reply_private(format!("Nothing called {title} came up.")).await,
         },
@@ -94,7 +101,23 @@ async fn titles(ctx: &Autocomplete<Discord>, typed: &str) -> Result<Vec<Choice>>
     if typed.trim().chars().count() < 2 {
         return Ok(Vec::new());
     }
-    let found = search(typed).await?;
+    let key = typed.trim().to_lowercase();
+    let cached = ctx.data().searched.borrow().get(&key).cloned();
+    let found = match cached {
+        Some(found) => found,
+        None => {
+            let (found, complete) = search(typed, Some(SUGGESTING)).await?;
+            // Typing and deleting asks again for what was just shown.
+            if complete {
+                let mut searched = ctx.data().searched.borrow_mut();
+                if searched.len() > MOST_SUGGESTED {
+                    searched.clear();
+                }
+                searched.insert(key, found.clone());
+            }
+            found
+        },
+    };
 
     let mut suggested = ctx.data().suggested.borrow_mut();
     if suggested.len() > MOST_SUGGESTED {
@@ -109,8 +132,9 @@ async fn titles(ctx: &Autocomplete<Discord>, typed: &str) -> Result<Vec<Choice>>
     Ok(choices.collect())
 }
 
-/// Titles matching `query`, from each provider a library takes titles from.
-async fn search(query: &str) -> Result<Vec<Title>> {
+/// Titles matching `query`, from each provider a library takes titles from, searched together,
+/// and whether every provider answered: with `within`, those that took longer are left out.
+async fn search(query: &str, within: Option<Duration>) -> Result<(Vec<Title>, bool)> {
     let libraries = library::libraries().await?;
     let mut providers: Vec<(Provider, String)> = Vec::new();
     for info in libraries.iter().filter(|l| l.kind == LibraryKind::Video) {
@@ -119,11 +143,55 @@ async fn search(query: &str) -> Result<Vec<Title>> {
         }
     }
 
+    let query = query.trim().to_string();
+    let searches: Vec<Search> = providers
+        .into_iter()
+        .map(|(_, library)| {
+            let query = query.clone();
+            Box::pin(async move { metadata::find_titles(&library, &query).await }) as Search
+        })
+        .collect();
+    let (answers, complete) = gather(searches, within).await;
+
     let mut titles = Vec::new();
-    for (_, library) in providers {
-        titles.extend(metadata::find_titles(&library, query.trim()).await?.into_iter().take(12));
+    let mut failed = None;
+    for answer in answers.into_iter().flatten() {
+        match answer {
+            Ok(found) => titles.extend(found.into_iter().take(12)),
+            Err(e) => failed = Some(e),
+        }
     }
-    Ok(titles)
+    match failed {
+        Some(e) if titles.is_empty() => Err(e),
+        _ => Ok((titles, complete)),
+    }
+}
+
+type Search = Pin<Box<dyn Future<Output = Result<Vec<Title>>>>>;
+
+/// What each search gave, waiting `within` at most for them, and whether they all finished.
+async fn gather(searches: Vec<Search>, within: Option<Duration>) -> (Vec<Option<Result<Vec<Title>>>>, bool) {
+    let mut answers: Vec<Option<Result<Vec<Title>>>> = searches.iter().map(|_| None).collect();
+    let mut pending: Vec<Option<Search>> = searches.into_iter().map(Some).collect();
+    let mut deadline = within.map(|d| Box::pin(timers::sleep(d)));
+
+    let complete = std::future::poll_fn(|cx| {
+        for (search, answer) in pending.iter_mut().zip(answers.iter_mut()) {
+            if let Some(future) = search
+                && let Poll::Ready(found) = future.as_mut().poll(cx)
+            {
+                *answer = Some(found);
+                *search = None;
+            }
+        }
+        if pending.iter().all(Option::is_none) {
+            return Poll::Ready(true);
+        }
+        let late = deadline.as_mut().is_some_and(|deadline| deadline.as_mut().poll(cx).is_ready());
+        if late { Poll::Ready(false) } else { Poll::Pending }
+    })
+    .await;
+    (answers, complete)
 }
 
 /// The video libraries that take titles from `provider`, or from any provider.

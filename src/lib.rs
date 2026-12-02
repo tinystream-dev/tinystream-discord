@@ -54,6 +54,8 @@ struct Discord {
     bot: Bot<Discord>,
     /// Titles suggested to `/request`, by the value it gets back.
     suggested: RefCell<HashMap<String, Title>>,
+    /// What searches for suggestions found, by what was typed.
+    searched: RefCell<HashMap<String, Vec<Title>>>,
 }
 
 #[export]
@@ -68,7 +70,7 @@ impl Extension for Discord {
             commands::invite(),
         ]);
         bot.start();
-        Ok(Self { config, bot, suggested: RefCell::default() })
+        Ok(Self { config, bot, suggested: RefCell::default(), searched: RefCell::default() })
     }
 }
 
