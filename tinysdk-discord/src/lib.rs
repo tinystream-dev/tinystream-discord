@@ -4,5 +4,7 @@
 
 pub mod gateway;
 mod message;
+pub mod rest;
 
 pub use crate::message::{Button, ButtonStyle, Embed, Message};
+pub use crate::rest::{DiscordError, Rest};
